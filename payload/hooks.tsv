@@ -1,0 +1,131 @@
+# Hook-Liste (Single Source of Truth) - Phase 2: nur loggen.
+# Spalten (TAB): rva | name | kind | args | ret | limit | group | note
+#   rva   : Ghidra-VA (Image-Base 0 = Offset relativ zur Ladeadresse der eboot); "plt:<Importname>" loest ueber payload/thunks.tsv auf
+#   kind  : f = Funktion, p = PLT-Thunk (jmp [GOT])
+#   args  : ein Zeichen je Argument (max. 12): x=hex64, d=int32, s=C-String (nur wenn lesbar, sonst Zeiger), p=Zeiger
+#   ret   : x | d | s | v (void, kein Post-Log)
+#   limit : max. Anzahl Log-Zeilen pro Hook (0 = unbegrenzt)
+# Zeilen "@auto-plt <regex>" fuegen alle passenden Importe aus payload/thunks.tsv mit args=xxxxxx ret=d hinzu.
+# Quelle jeder Adresse: notes/netzwerk-karte.md. Signaturen sind aus Pseudocode geschaetzt, nicht verifiziert.
+
+# --- sceNpMatching2: Wrapper, Callbacks, Reply-Handler ---
+0x1823070	M2_Initialize_wrap	f	x	d	0	matching2	sceNpMatching2Initialize-Wrapper (ctx)
+0x18285d0	M2_ContextSetup	f	x	d	0	matching2	CreateContext + Callback-Registrierung (mgr)
+0x1828950	M2_CreateJoinRoom_wrap	f	x	d	0	matching2	baut CreateJoinRoomRequest (sess)
+0x182a110	M2_SearchRoom_wrap	f	x	d	0	matching2	sess
+0x182ab60	M2_JoinRoom_wrap	f	x	d	0	matching2	sess
+0x1823780	M2_ContextCallback	f	xxxxx	v	0	matching2	0x6f01/02/03 -> Context-Status
+0x1823210	M2_RequestCallback	f	xxxxxx	v	0	matching2	Default-Request-Callback (Request-IDs 0x101..0x10c)
+0x1823410	M2_RoomEventCallback	f	xxxxxx	v	0	matching2	0x1101..0x1107
+0x1823600	M2_RoomMessageCallback	f	xxxxxx	v	0	matching2	0x2102, Payload "#edm#"
+0x1823840	M2_SignalingCallback	f	xxxxxx	v	0	matching2	0x5101..0x5103
+0x182d730	M2_Reply_CreateJoin	f	xxdd	v	0	matching2	(sess, reply, reqId, err)
+0x182da00	M2_Reply_JoinRoom	f	xxdd	v	0	matching2	(sess, reply, reqId, err)
+0x182dc40	M2_Reply_SearchRoom	f	xxdd	v	0	matching2	(sess, reply, reqId, err)
+0x182bfb0	Game_EventOut	f	xx	v	0	matching2	Event-Ausgabe an Spiel (Typ 6, Codes 0x2b..0x2e)
+
+# --- PSN-Auth / WebApi ---
+0x184c050	Auth_GetAuthCode_sync1	f	xx	x	0	psnauth	sceNpAuthGetAuthorizationCode (synchron)
+0x184c1e0	Auth_GetAuthCode_sync2	f	xxx	x	0	psnauth	mit Parametern (clientId, scope)
+0x27d31d0	Ubi_RequestConsoleTicket	f	x	x	0	psnauth	JobRequestConsoleTicket::requestTicket
+0x27d47b0	Ubi_ConsoleTicket_Outcome	f	x	x	0	psnauth	reportOutcome (Polling)
+0x18195a0	WebApi_SendRequest	f	xxxx	x	0	psnauth	einziger sceNpWebApiSendRequest-Aufrufer
+0x1819310	WebApi_Execute	f	xxxx	x	0	psnauth	generischer Request-Executor
+
+# --- UbiServices (HTTPS) ---
+0x27cf2d0	Ubi_ProcessConsoleTicket	f	x	x	0	ubiservices	JobLogin::processConsoleTicket
+0x27cf690	Ubi_CreateSession	f	x	x	0	ubiservices	JobLogin::createSession
+0x27c7db0	Ubi_JobCreateSession_ctor	f	xxx	x	0	ubiservices	JobCreateSession-Konstruktor
+0x27c8890	Ubi_CreateSession_Outcome	f	x	x	0	ubiservices	reportOutcome, parst Antwort-JSON
+0x27c94f0	Ubi_ParseSessionInfo	f	xx	d	0	ubiservices	SessionInfo-Parser (82 KB)
+0x27cfdf0	Ubi_ProcessPostLogin	f	x	x	0	ubiservices	processPostLogin
+0x27e6950	Ubi_RegistryAdd	f	xxxx	x	0	ubiservices	URL-Registry-Eintrag (registry, name, url, flag)
+0x27adb40	Ubi_HttpCreateRequest	f	xxxxx	x	0	ubiservices	sceHttpCreateRequestWithURL-Wrapper
+0x27adbf0	Ubi_SslCallback	f	xxxxxx	d	0	ubiservices	TLS-Pinning-Callback
+
+# --- RendezVous (PRUDP) Login ---
+0x5eea60	Game_FacadeLogin	f	xxxxxx	x	0	rendezvous	einziger Spiel-Aufrufer von Facade::Login
+0x2584620	RV_FacadeLogin_wrap	f	xxxxxx	x	0	rendezvous	Wrapper
+0x25840d0	RV_FacadeLogin	f	xxxxxx	x	0	rendezvous	Facade::Login
+0x2584990	RV_JobFacadeLogin	f	xxx	x	0	rendezvous	JobFacadeLogin (ProcessRVLogin)
+0x25d1b70	RV_ClientCreate	f	xxxxxxxx	x	0	rendezvous	erzeugt RV-Client (host, port, user)
+0x25cf9f0	RV_ValidateArguments	f	x	x	0	rendezvous	JobBackEndServicesLogin::ValidateArguments
+0x25ceff0	RV_ConnectEndPoint	f	x	x	0	rendezvous	baut Endpunkt-URL
+0x259f5a0	RV_Core_EndpointConnect	f	xxx	x	0	rendezvous	Core-Connect
+0x25cf280	RV_ProcessConnectResult	f	x	x	0	rendezvous	ProcessConnectEndPointResult
+0x25cf490	RV_Login	f	x	x	0	rendezvous	ruft vtable+0x88
+0x25cf950	RV_LoginDispatcher	f	x	x	0	rendezvous	ruft Wrapper-Slot +0x58
+0x25cf5e0	RV_ProcessLoginResult	f	x	x	0	rendezvous	liest "redirected"
+0x25cfaf0	RV_RegisterURLs	f	x	x	0	rendezvous	GUID ...0002 ueberspringt Registrierung
+0x25cfd90	RV_CompleteLogin	f	x	x	0	rendezvous	
+0x25d91c0	RV_LoginWithToken_V2	f	xxxxx	d	0	rendezvous	(this, user, token, RVConnectionData)
+0x25d9770	RV_Login_V2	f	xxxxx	d	0	rendezvous	
+0x260b110	RDV_TcpConnect	f	xd	d	0	rendezvous	UPnP-TCP-Connect (host, port)
+0x2607920	Ubi_Log	f	sxxxxx	v	500	rendezvous	printf-artige Log-Funktion des Spiels
+
+# --- RV GameSession-Protokoll (Matchmaking) ---
+0x25e41a0	GS_CreateSession	f	xxxx	x	0	gamesession	CreateSession_V1 (client, params, request, outKey)
+0x25e4bc0	GS_SearchSessions	f	xxxx	x	0	gamesession	SearchSessions_V1
+0x25e6800	GS_RegisterURLs	f	xxxx	x	0	gamesession	RegisterURLs_V1
+0x5a7770	Op_CreateGameSession	f	xxxx	x	0	gamesession	Spiel-Operation CreateGameSession
+0x12889a0	Op_SearchSessions	f	xxxx	x	0	gamesession	Aufrufer SearchSessions
+0x1288770	Op_RegisterURLs	f	xxxx	x	0	gamesession	Aufrufer RegisterURLs
+
+# --- Storm / Echo (P2P, LAN-Discovery) ---
+0x2616f50	Storm_EngineStart	f	xxxxx	x	0	storm	Start der P2P-Engine (result, cfg, ?, u32, ptr); cfg+0x78 Modus, cfg+0x199 LAN erlaubt, cfg+0x19c LAN-Port
+0x269f660	Storm_EngineEvent	f	xxx	x	100	storm	Engine-Event-Verteiler (result, engine, event)
+0x263b360	Storm_SessionEvent	f	xxx	x	0	storm	Event-Dispatcher (result, mgr, event)
+0x263ad50	Storm_LanBroadcast	f	xxd	x	0	storm	BroadcastLanDiscovery2 (result, mgr, tag)
+0x263c1b0	Storm_LanDiscover	f	xxx	x	0	storm	DiscoverSession
+0x2638c20	Storm_LanInEvent	f	xxx	x	0	storm	DiscoverSession/SetDiscoveryHandler Eingang
+0x5f5530	Peer_Dispatch	f	xx	v	0	storm	HostSelection/ClientInfo-Dispatcher (this, msg)
+0x5f5320	Peer_Dispatch2	f	xx	v	0	storm	Wrapper-Variante
+0x5f4bd0	Peer_ClientDescriptor	f	xx	v	0	storm	CClientDescriptor-Handler
+0x5f47d0	Peer_HostPing	f	xdx	v	0	storm	CHostSelectionPing -> Pong
+0x5f4910	Peer_SendPing	f	x	v	0	storm	CPing_Broadcast
+0x16ecf0	Storm_ConfigSchema	f	-	v	0	storm	Schema-Registrierung CNetworkConfig
+
+# --- NP-Operationen des Spiels (Start/Poll je Operation, Complete = 0x5a5840) ---
+0x6193d0	NpOp_CheckAvail_Start	f	x	v	0	nplayer	PSN-Verfuegbarkeit: Start (this)
+0x6194a0	NpOp_CheckAvail_Poll	f	x	v	0	nplayer	PSN-Verfuegbarkeit: Poll
+0x619b00	NpOp_Parental_Start	f	x	v	0	nplayer	Kinderschutz-Abfrage: Start
+0x619c00	NpOp_Parental_Poll	f	x	v	0	nplayer	Kinderschutz-Abfrage: Poll
+0x619590	NpOp_Plus_Start	f	x	v	0	nplayer	PS-Plus-Pruefung: Start (hat selbst Ueberspringen-Zweig: [[0x32c6218]+0x120]==2 -> Complete(op,0))
+0x2944020	sceNpWebApiGetHttpStatusCode	f	xx	d	0	imp_webapi	sceNpWebApiGetHttpStatusCode(reqId, &status) - nur PLT-Thunk, Name aus Aufrufer 0x18196c0 abgeleitet
+0x2942a40	NpUtil_CmpNpId	f	xx	d	40	imp_webapi	sceNp-Vergleich zweier NpId
+0x29446f0	sceNpWebApiUtilityParseNpId	f	sx	d	0	imp_webapi	NID or0e885BlXo (SHA1-Abgleich); Aufrufer 0x1843cee (friendList npId -> NpId)
+0x614970	NpOp_PlatSession_Start	f	x	v	0	nplayer	CSessionCreatePlatformSpecificSessionOperation: Start (PSN-Session per WebApi)
+0x613420	NpOp_PsnWebApi_613420	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start (Slot 0x30c9980), ruft 0x18160a0
+0x615c20	NpOp_PsnWebApi_615c20	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start, ruft 0x1816960
+0x615ee0	NpOp_PsnWebApi_615ee0	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start, ruft 0x1815ca0/0x18180b0
+0x616370	NpOp_PsnWebApi_616370	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start, ruft 0x1817310
+0x6166e0	NpOp_PsnWebApi_6166e0	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start, ruft 0x18174f0
+0x618ec0	NpOp_PsnWebApi_618ec0	f	x	v	0	nplayer	PSN-WebApi-Session-Op Start (vt 0x30ca150, Future vt 0x30cb830), ruft 0x1817690
+0x6196b0	NpOp_Plus_Poll	f	x	v	0	nplayer	PS-Plus-Pruefung: Poll
+0x5a5840	NpOp_Complete	f	xd	v	0	nplayer	Abschluss (op, status 0 = Erfolg, 1 = Fehler); setzt op+0x14 und op+0x10 (2 = ok, 5 = Fehler)
+
+# --- Config-Loader (klaert, ob OverrideNetworkConfig.xml geladen wird) ---
+0x1965a30	Cfg_NetDefaultPath	f	-	s	0	config	liefert "engine\\settings\\DefaultNetworkConfig.xml"
+0x1965a40	Cfg_NetOverridePath	f	-	s	0	config	liefert "...OverrideNetworkConfig.xml"
+
+# --- Import-Thunks mit Ausgabeparameter ('o' = Zeiger auf int32, Wert wird nach dem Aufruf geloggt) ---
+plt:sceNpGetState	sceNpGetState	p	do	d	300	imp_np	userId, &state (0 unbekannt, 1 abgemeldet, 2 angemeldet)
+plt:sceNpGetOnlineId	sceNpGetOnlineId	p	dx	d	300	imp_np	userId, SceNpOnlineId* (20 Byte); 0x80550006 = abgemeldet
+plt:sceNpGetNpId	sceNpGetNpId	p	dx	d	300	imp_np	userId, SceNpId* (36 Byte); 0x80550006 = abgemeldet
+plt:sceHttpCreateRequestWithURL	sceHttpCreateRequestWithURL	p	ddsx	d	300	imp_http	(connId, method, URL, contentLength) - Zieladresse des Ubisoft-Dienstes
+plt:sceHttpCreateConnectionWithURL	sceHttpCreateConnectionWithURL	p	dsd	d	300	imp_http	(tmplId, URL, keepAlive)
+plt:sceHttpCreateTemplate	sceHttpCreateTemplate	p	sdd	d	100	imp_http	(userAgent, httpVer, autoProxy)
+plt:sceHttpGetStatusCode	sceHttpGetStatusCode	p	do	d	300	imp_http	(reqId, &statusCode)
+plt:sceHttpSendRequest	sceHttpSendRequest	p	dxx	d	300	imp_http	(reqId, postData, size)
+plt:sceHttpAddRequestHeader	sceHttpAddRequestHeader	p	dssd	d	300	imp_http	(id, name, value, mode)
+plt:sceNetResolverStartNtoa	sceNetResolverStartNtoa	p	dsxddd	d	300	imp_net	(rid, hostname, &addr, timeout, retry, flags)
+plt:sceNpCheckNpAvailability	sceNpCheckNpAvailability	p	dxx	d	300	imp_np	(reqId, &onlineId, opt); 0x80550007 bei offline
+
+plt:sceNpPollAsync	sceNpPollAsync	p	do	d	300	imp_np	(reqId, &result); 0 = fertig, 1 = laeuft noch
+plt:sceNetCtlGetState	sceNetCtlGetState	p	o	d	300	imp_net	&state (0 getrennt, 3 IP bekommen)
+
+# --- Import-Thunks (generisch, nur Argumente/Rueckgabe als Hex) ---
+@auto-plt ^sce(Net[A-Za-z]*|Np(?!Trophy|Profile|Commerce|Sns)[A-Za-z0-9]*|Http[A-Za-z]*|Ssl[A-Za-z]*)$
+0x5e72d0	RV_IsLoggedIn	f	x	x	0	rendezvous	Pruefung 'RV-Client angemeldet' (client); false -> Operationen enden mit Status 34
+0x27d2690	Ubi_PostLogin_Cb	f	xx	x	0	ubiservices	JobPostLogin Ergebnis-Callback (Config-Abruf)
+0x27d2b80	Ubi_PostLogin_OnLogout	f	xx	x	0	ubiservices	JobPostLogin::onLogout-Callback

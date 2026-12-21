@@ -1,0 +1,9 @@
+/binary/
+/sdk/
+/payload/build/
+__pycache__/
+*.elf
+*.oelf
+*.prx
+*.pkg
+*.log

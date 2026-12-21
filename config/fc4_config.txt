@@ -1,0 +1,17 @@
+mode=patch
+groups=matching2,psnauth,ubiservices,rendezvous,gamesession,storm,config,imp_np,imp_m2,imp_net,imp_http,imp_webapi,nplayer
+limit=300
+np_state=2
+online_id=LanPlayer1
+np_ops=1
+np_avail=0
+trace=1
+lan_flag=1
+lan_disc=9004
+lan_host=fc4a0001
+np_auth=1
+rv_login=0
+local_stub=2
+webapi_emu=1
+np_sess=1
+p2p_direct=1
