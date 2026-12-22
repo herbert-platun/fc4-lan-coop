@@ -75,5 +75,6 @@ The hook table is already generated. Only if you change `payload/hooks.tsv` do y
 - `payload/src/stub_local.c`: local Ubisoft services (login, sessions, matchmaking)
 - `payload/src/lan_disc.c`: console discovery and session exchange
 - `payload/tests/`: tests that run on the PC
+- [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md): how the game's online code works (research notes)
 
 Code comments are in German.
